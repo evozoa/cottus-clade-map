@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cottus clade map</title>
+<meta name="claude:search" content="An interactive map of sculpin (Cottidae) clades delimited from a DArT SNP phylogeny, focused on Potamocottus and Uranidea. Slide a tree-depth threshold to split or lump clades, filter by group, click a clade for its support and label composition, or click a dot for a card with that collection's samples, field numbers, dates and collectors. Looks like a field-atlas map with river lines beside a ranked list of candidate species.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#070f26);--ink:light-dark(#0b1f4b,#e8ecf6);--soft:light-dark(#4a5878,#9aa6c4);
+--band:light-dark(#0b1f4b,#0b1f4b);--bandink:#ffffff;--acc:#e0115f;
+--panel:light-dark(#ffffff,#0d1834);--line:light-dark(#d9deea,#1f2c50);
+--water:light-dark(#cfe0ef,#0a1a3a);--land:light-dark(#fbfaf7,#13204a);--border:light-dark(#b9c2d6,#2d3d6a);--river:light-dark(#6f9fd0,#3a6aa8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
+header{background:var(--band);color:var(--bandink);padding:20px max(3vw,16px) 18px}
+header h1{font-size:clamp(28px,4vw,44px);font-weight:700}
+header p{margin:8px 0 0;max-width:70ch;color:#c9d3ec}
+header b{color:#fff}
+.controls{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;padding:12px max(3vw,16px);border-bottom:1px solid var(--line);background:var(--panel)}
+.controls label{font-weight:600;font-size:14px}
+.slider{display:flex;align-items:center;gap:10px;flex:1 1 300px}
+input[type=range]{flex:1;accent-color:var(--acc);height:44px}
+#hval{font-variant-numeric:tabular-nums;font-weight:600;min-width:9.5em}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font:600 14px "Red Hat Text",sans-serif;min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cxrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cxl{font:600 13px "Red Hat Text",sans-serif;color:var(--muted,inherit);opacity:.8}
+#cxs button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.tog{display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px}
+.tog input{width:20px;height:20px;accent-color:var(--acc)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,400px);height:min(78vh,880px);min-height:520px}
+#map{background:var(--water);height:100%}
+aside{border-left:1px solid var(--line);display:flex;flex-direction:column;background:var(--panel);overflow:hidden}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.stats div{padding:10px 14px}
+.stats b{display:block;font:700 28px "Red Hat Display",sans-serif;line-height:1.1}
+.stats b.acc{color:var(--acc)}
+.stats span{font-size:13px;color:var(--soft)}
+#search{margin:10px 14px;font:16px "Red Hat Text",sans-serif;padding:9px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+#list{list-style:none;margin:0;padding:0 0 8px;overflow:auto;flex:1}
+#list li button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:2px 10px;width:100%;padding:9px 14px;cursor:pointer;border-bottom:1px solid var(--line)}
+#list li button:hover{background:light-dark(#f3f5fa,#12204a)}
+#list li button[aria-pressed=true]{background:light-dark(#fde7ef,#3a0f2a)}
+#list li button:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+.sw{width:14px;height:14px;border-radius:50%;margin-top:4px;border:1.5px solid rgba(0,0,0,.25)}
+.nm{font-weight:600;overflow-wrap:anywhere}
+.sub{grid-column:2/4;font-size:13px;color:var(--soft)}
+.cx{color:var(--acc);font-weight:600}
+.n{font-variant-numeric:tabular-nums;font-weight:600}
+.weak{color:var(--acc);font-weight:600}
+.tl,.lab{font:600 12px "Red Hat Text",sans-serif;padding:1px 7px;border-radius:10px;white-space:nowrap;vertical-align:1px}
+.tl{background:var(--acc);color:#fff}.lab{border:1px solid var(--soft);color:var(--soft)}
+#detail{border-top:2px solid var(--ink);padding:12px 14px;max-height:48%;overflow:auto;display:none}
+#detail.on{display:block}
+#detail h3{font-size:22px;display:flex;align-items:center;gap:8px}
+#detail .x{margin-left:auto;font:600 14px "Red Hat Text";border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;min-height:36px;padding:0 10px;cursor:pointer}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;margin:8px 0;font-size:14px}
+.kv b{font-variant-numeric:tabular-nums}
+.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 2.5em;gap:8px;align-items:center;font-size:13px;margin:3px 0}
+.bar i{display:block;height:10px;background:var(--ink);border-radius:2px}
+.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+#detail h4{margin:12px 0 4px;font:600 14px "Red Hat Text"}
+#detail ul{margin:0;padding-left:18px;font-size:13px}
+.note{font-size:13px;color:var(--soft)}
+#status{position:absolute;z-index:500;left:12px;bottom:12px;background:var(--panel);color:var(--ink);padding:6px 10px;border-radius:6px;font-size:13px;border:1px solid var(--line)}
+.mapwrap{position:relative;height:100%}
+#card{position:absolute;z-index:600;top:12px;right:12px;width:min(380px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-top:4px solid var(--cc,var(--ink));border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:12px 14px 14px;font-size:14px}
+#card[hidden]{display:none}
+#card h3{font-size:20px;margin:0 30px 4px 0;line-height:1.15}
+#card .x2{position:absolute;top:6px;right:6px;width:36px;height:36px;border:0;background:transparent;color:var(--ink);font:600 22px/1 "Red Hat Text",sans-serif;cursor:pointer;border-radius:8px}
+#card .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#card .row button{font:600 13px "Red Hat Text",sans-serif;min-height:36px;padding:0 12px;border-radius:18px;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+#card .smp{border-top:1px solid var(--line);padding:8px 0 4px}
+#card .smp b{font-size:15px}
+#card dl{display:grid;grid-template-columns:minmax(0,8.5em) minmax(0,1fr);gap:2px 10px;margin:4px 0 0;font-size:13px}
+#card dt{color:var(--soft)}#card dd{margin:0;overflow-wrap:anywhere}
+#card .flag{color:var(--acc);font-weight:600;font-size:13px}
+#card .also{background:light-dark(#f3f5fa,#12204a);border-radius:8px;padding:6px 10px;margin:8px 0;font-size:13px}
+@media(max-width:600px){#card{top:auto;bottom:8px;right:8px;left:8px;width:auto;max-height:60%}}
+.leaflet-container{font:14px "Red Hat Text",sans-serif;background:var(--water)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--ink)}
+.leaflet-popup-content{margin:10px 14px;font-size:14px;line-height:1.4}
+.leaflet-bar a{background:var(--panel);color:var(--ink)}
+section.band{padding:28px max(3vw,16px) 40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px 40px;max-width:1400px}
+section.band h2{font-size:24px;margin-bottom:8px}
+section.band p,section.band li{font-size:15px;max-width:70ch}
+section.band ul{padding-left:18px;margin:6px 0}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);height:auto}.mapwrap{height:62vh;min-height:380px}aside{border-left:0;border-top:1px solid var(--line);max-height:none}#list{max-height:60vh}#detail{max-height:none}}
+.treesec{padding:18px max(3vw,16px) 8px;border-top:1px solid var(--line)}
+.treehead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-bottom:8px}
+.treehead h2{font-size:24px}
+.treehead .note{flex:1 1 320px}
+.treehead button{font:600 14px "Red Hat Text",sans-serif;min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.treebox{height:min(72vh,800px);overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);position:relative}
+.treebox svg{display:block}
+.treebox text{font-family:"Red Hat Text",system-ui,sans-serif;fill:var(--ink)}
+.treebox .ck{cursor:pointer}
+.treebox .ck:hover text.cn{text-decoration:underline}
+.treebox .ck:focus-visible{outline:none}.treebox .ck:focus-visible rect.hit{stroke:var(--acc);stroke-width:2}
+.treebox .tp{cursor:pointer}.treebox .tp:hover text{font-weight:600}
+.treebox .tg{cursor:pointer;font:600 13px "Red Hat Text",sans-serif;fill:var(--soft)}
+.treebox .tg:hover{fill:var(--acc)}
+#tiptip{position:absolute;z-index:5;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px 9px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.18);max-width:360px;display:none}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Species-like clades in the DArT tree</h1>
+  <p id="lede">Clades from the 1,478-tip DArT SNP tree, cut at a tree-depth threshold and plotted at their sampling sites. Slide the threshold to lump or split; clades whose node has &lt;95 UFBoot or &lt;80 SH-aLRT are marked <b>weak</b>.</p>
+</header>
+<div class="controls">
+  <div class="slider"><label for="h">Depth cut</label><input type="range" id="h" min="0" max="7" step="1" value="5"><span id="hval"></span></div>
+  <div class="chips" id="groups" role="group" aria-label="Clade group"></div>
+  <div class="cxrow"><span class="cxl">Highlight</span><div class="chips" id="cxs" role="group" aria-label="Highlight an eastern U.S. complex"></div></div>
+  <label class="tog"><input type="checkbox" id="suponly"> Supported clades only</label>
+  <label class="tog"><input type="checkbox" id="rivers" checked> Rivers</label>
+  <label class="tog" title="Public RAD fish from NCBI (Zbinden et al. 2023, PRJNA809538; Illinois Mottled Sculpin study, PRJNA1244429), placed in the clade of their nearest DArT sample; not in the tree"><input type="checkbox" id="extl" checked> Public RAD samples</label>
+</div>
+<main>
+  <div class="mapwrap"><div id="map" role="region" aria-label="Map of clade sampling sites"></div><div id="status">Loading data…</div><div id="card" role="dialog" aria-label="Collection details" hidden></div></div>
+  <aside>
+    <div class="stats"><div><b id="sClades">–</b><span>clades shown</span></div><div><b id="sSup" class="acc">–</b><span>well supported</span></div><div><b id="sMapped">–</b><span>samples mapped</span></div></div>
+    <input id="search" type="search" placeholder="Find a clade, species or sample" aria-label="Search clades">
+    <ul id="list"></ul>
+    <div id="detail" aria-live="polite"></div>
+  </aside>
+</main>
+<section class="treesec" aria-label="Phylogeny">
+  <div class="treehead"><h2>Tree</h2><span class="note">The clades in the current view, cut at the same depth. Click a clade to select it on the map, ▸ to open it, a sample to find it on the map. Branch lengths to scale; ○ marks a node with &lt;95 UFBoot or &lt;80 SH-aLRT. Public RAD fish (grey, dashed) are not in the inferred tree: each is grafted beside its nearest DArT sample.</span>
+  <button id="treeall" aria-pressed="false">Open all clades</button><button id="treeclose">Close all</button></div>
+  <div class="treebox" id="treebox"><div id="tree"></div><div id="tiptip" role="tooltip"></div></div>
+</section>
+<section class="band">
+  <div>
+    <h2>How clades are drawn</h2>
+    <p>Tree: IQ-TREE 3 on variable DArT SNP sites (GTR+F+ASC+G4; 1,000 ultrafast bootstraps and SH-aLRT), rooted on Psychrolutidae. Walking down from the root, a node becomes one clade as soon as its crown depth is at or below the cut. Crown depth is the mean distance down its two branches, but never less than that of any clade inside it, so a few long-branched single samples cannot hide a deeper split. Support is read from that node.</p>
+    <p>A cut of 0.002–0.0035 matches existing species labels best across the whole tree, but it splits the densely sampled <i>Potamocottus</i> into populations. The starting view is 0.010, the cut that separates the greater Tombigbee (Black Warrior + lower Tombigbee) from the Alabama River fish. Use <b>Highlight</b> to pick out one of the major eastern U.S. lineages, each the smallest clade containing named samples: the <i>Potamocottus carolinae</i> complex (8390; 345 samples, 100/100), the Mobile + Smoky complex (BYU.353058; 202, 99/95.7; includes Big Spring, Smoky and Clinch/Powell fish), the Holston complex (Virginia Holston, <i>baileyi</i> and "Clinch" fish; 68, 100/99.7), the <i>bairdii</i> complex (600.1 and <i>C. girardi</i>; 159, 100/99.2; includes <i>caeruleomentum</i> and "Checkered"), and the Ozark complex (101, 100/100). <b>Other deep lineages</b> collects the 24 eastern samples that fall in none of these: <i>kanawhae</i>, <i>paulus</i>, the Tazewell <i>baileyi</i>, the Hungry River Smoky fish, bairdiiTN, Rabbit Creek NC and a few singletons. It is not one clade; each is an old, isolated branch off the backbone. Clades outside the chosen group are faded on the map and left out of the list.</p>
+    <p><i>Uranidea</i> is the cognatus/kaganowski clade; <i>Potamocottus</i> is the clade of eastern North American taxa plus the western <i>beldingii</i>, <i>confusus</i>, <i>rhotheus</i> and <i>greenei</i> lineages (939 samples, 100 UFBoot / 98.9 SH-aLRT), following the genus scheme in Sandel et al. (JMIH 2026). A clade holding topotypes takes that species' name: <i>carolinae</i> goes with the Doe Run, KY samples (DR1–DR3). The Iowa + Vermont clade (gen. nov. cf. <i>kumlieni</i>) is a new genus awaiting a name. Working names follow open nomenclature: <i>cf.</i> X marks a lineage that may belong to the existing species X (its type locality is unsampled or unresolved); <i>sp.</i> "Name" marks a lineage that appears to be undescribed. Otherwise the most common label is used, and a clade whose label matches an anchored name held by a different clade is marked <b>label only</b>.</p>
+  </div>
+  <div>
+    <h2>What the map can't show yet</h2>
+    <ul id="gaps"></ul>
+  </div>
+  <div>
+    <h2>Read with care</h2>
+    <ul>
+      <li>Names are the most common label in each clade, not taxonomic decisions; "a + b" means no label reaches 70%.</li>
+      <li>Known plate mix-ups (8490, 8529, BYU.353069, BYU.68720, BYU.59089, 8013, 12279) are excluded from names and outlined in black on the map.</li>
+      <li>Nippenose Valley cave fish (Eiswert #1, Loose Tooth) carry <i>C. bairdii</i> mtDNA (Espinasa et al. 2021, <i>Subterranean Biology</i> 38), but in this nuclear SNP tree they fall in the cognatus clade, together with Antes Creek.</li>
+      <li>E1–E10 are re-sequenced copies of Antes Creek fish LE_E1–E10 (identical genotypes); they stay in the tree but are not counted or plotted.</li>
+      <li>Branch lengths come from SNP-only sites, so depths are relative and are not divergence times.</li>
+    </ul>
+  </div>
+</section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const GROUPS=['Potamocottus','Uranidea','gen. nov.','Baikal flock','other Cottidae'];
+const OLD={'bairdii group':'Potamocottus','cognatus group':'Uranidea'};
+let D=null,state={v2:true,ext:true,cx:null,site:null,h:5,groups:['Potamocottus','Uranidea','gen. nov.'],sup:false,sel:null,q:''};
+const _probe=document.createElement('i');_probe.style.display='none';document.documentElement.appendChild(_probe);
+const css=n=>{_probe.style.color='var('+n+')';return getComputedStyle(_probe).color};  // resolves light-dark() to a plain rgb() the map canvas can draw
+const map=L.map('map',{preferCanvas:true,worldCopyJump:true,zoomSnap:.5}).setView([39,-88],5);
+map.createPane('basep').style.zIndex=210;map.createPane('rivp').style.zIndex=220;map.createPane('ptp').style.zIndex=450;
+const ren=L.canvas({padding:.3,pane:'basep'}),rren=L.canvas({padding:.3,pane:'rivp'}),pren=L.canvas({padding:.3,pane:'ptp'});
+const base=L.layerGroup().addTo(map),riv=L.layerGroup().addTo(map),pts=L.layerGroup().addTo(map);
+const status=t=>{$('status').textContent=t;$('status').style.display=t?'block':'none'};
+
+async function getJSON(url,label){
+  const r=await fetch(url);if(!r.ok)throw new Error(url+' '+r.status);
+  const rd=r.body.getReader();let n=0,parts=[];
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;status(label+' '+(n/1e6).toFixed(1)+' MB')}
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+// Antimeridian: make rings continuous across 180°, then add ±360° copies of features near the date line
+function _ur(r){let off=0,p=null;return r.map(c=>{let x=c[0]+off;if(p!==null){if(x-p>180){off-=360;x-=360}else if(x-p<-180){off+=360;x+=360}}p=x;return [x,c[1]]})}
+function _mapGeom(g,f){if(!g)return g;const t=g.type,c=g.coordinates;
+  if(t==='Polygon'||t==='MultiLineString')return {type:t,coordinates:c.map(f)};
+  if(t==='MultiPolygon')return {type:t,coordinates:c.map(p=>p.map(f))};
+  if(t==='LineString')return {type:t,coordinates:f(c)};
+  if(t==='GeometryCollection')return {type:t,geometries:g.geometries.map(x=>_mapGeom(x,f))};
+  return g}
+function _lons(g,out=[]){if(!g)return out;if(g.type==='GeometryCollection'){g.geometries.forEach(x=>_lons(x,out));return out}
+  (function w(a){if(typeof a[0]==='number')out.push(a[0]);else a.forEach(w)})(g.coordinates);return out}
+const _WRAP=new WeakMap();
+function wrapGeo(gj){
+  if(_WRAP.has(gj))return _WRAP.get(gj);
+  const fs=gj.type==='FeatureCollection'?gj.features:gj.type==='Feature'?[gj]:[{type:'Feature',properties:{},geometry:gj}],out=[];
+  for(const f of fs){const g=_mapGeom(f.geometry,_ur);out.push({...f,geometry:g});
+    const L=_lons(g);if(!L.length)continue;const mn=Math.min(...L),mx=Math.max(...L);
+    if(mx>120||mn<-120)for(const dx of [-360,360])out.push({...f,geometry:_mapGeom(g,r=>r.map(c=>[c[0]+dx,c[1]]))})}
+  const r={type:'FeatureCollection',features:out};_WRAP.set(gj,r);return r}
+const _FEAT=new WeakMap();
+function topoFeat(world){if(!_FEAT.has(world))_FEAT.set(world,wrapGeo(topojson.feature(world,world.objects.countries)));return _FEAT.get(world)}
+function drawBase(world,states,lakes){
+  base.clearLayers();
+  const land=css('--land'),bd=css('--border'),wat=css('--water');
+  L.geoJSON(topoFeat(world),{renderer:ren,pane:'basep',interactive:false,style:{color:bd,weight:.8,fillColor:land,fillOpacity:1,fillRule:'nonzero'}}).addTo(base);
+  L.geoJSON(topojson.mesh(states,states.objects.states,(a,b)=>a!==b),{renderer:ren,pane:'basep',interactive:false,style:{color:bd,weight:.6}}).addTo(base);
+  if(lakes)L.geoJSON(wrapGeo(lakes),{renderer:ren,pane:'basep',interactive:false,style:{color:css('--river'),weight:.5,fillColor:wat,fillOpacity:1}}).addTo(base);
+}
+let RIV=[];
+function drawRivers(){riv.clearLayers();if(!$('rivers').checked)return;const c=css('--river');RIV.forEach(g=>L.geoJSON(wrapGeo(g),{renderer:rren,pane:'rivp',interactive:false,style:{color:c,weight:.7,opacity:.85}}).addTo(riv))}
+
+function colorFor(i){const h=(i*137.508+20)%360,l=[46,36,58][i%3];return `hsl(${h.toFixed(0)} 72% ${l}%)`}
+const isSup=c=>c.n>1&&(c.ufb??0)>=95&&(c.alrt??0)>=80;
+function current(){
+  const key=String(D.thresholds[state.h]);let cl=D.levels[key].map((c,i)=>({...c,key:key+':'+i}));
+  cl=cl.filter(c=>state.groups.includes(c.group));
+  if(state.sup)cl=cl.filter(isSup);
+  cl.sort((a,b)=>GROUPS.indexOf(a.group)-GROUPS.indexOf(b.group)||b.n-a.n);
+  cl.forEach((c,i)=>c.col=colorFor(i));
+  return cl;
+}
+function label(c){return (c.complex?c.complex+' ':'')+(c.genus?c.genus+' ':'')+c.name}
+function nameHTML(c){return `<i>${esc((c.genus?c.genus+' ':'')+c.name.replace(/ \(label only\)$/,''))}</i>${/\(label only\)$/.test(c.name)?' <span class="lab">label only</span>':''}${c.type?' <span class="tl">type-locality anchor</span>':''}${c.user?' <span class="lab">working name</span>':''}`}
+function render(){
+  const cl=current(),q=state.q.toLowerCase();
+  $('hval').textContent=D.thresholds[state.h].toFixed(3)+' subs/site';
+  if(state.cx&&!D.complexes[state.cx])state.cx=null;
+  const found=q?cl.filter(c=>(label(c)+' '+c.where.join(' ')+' '+Object.keys(c.comp).join(' ')+' '+c.t.map(i=>D.tips[i][0]).join(' ')).toLowerCase().includes(q)):cl;
+  const shown=state.cx?found.filter(c=>c.complex===state.cx):found;
+  $('sClades').textContent=shown.length;$('sSup').textContent=shown.filter(isSup).length;
+  let mapped=0;shown.forEach(c=>c.t.forEach(i=>{if(D.tips[i][3]!=null&&!D.tips[i][7])mapped++}));
+  $('sMapped').textContent=mapped.toLocaleString();
+  $('list').innerHTML=shown.map(c=>{
+    const m=c.t.filter(i=>D.tips[i][3]!=null&&!D.tips[i][7]).length;
+    const sup=c.n>1?`${c.ufb??'–'}/${c.alrt??'–'}`:'single sample';
+    return `<li><button data-k="${esc(c.key)}" aria-pressed="${state.sel===c.key}"><span class="sw" style="background:${c.col}"></span><span class="nm">${nameHTML(c)}</span><span class="n">${c.n}</span><span class="sub">${c.complex?'<b class="cx">'+esc(cxShort(c.complex))+'</b> · ':''}${esc(c.group)} · ${sup}${isSup(c)?'':' <span class="weak">weak</span>'} · ${m} mapped</span></button></li>`}).join('')||'<li class="note" style="padding:14px">No clades match.</li>';
+  drawPoints(found);
+  drawTree(shown);
+  detail(shown.find(c=>c.key===state.sel));
+  card();
+  window.claude?.hot?.snapshot?.(()=>state);
+}
+let SITES={};
+function drawPoints(cl){
+  pts.clearLayers();SITES={};const sel=state.sel;
+  const inCx=c=>!state.cx||c.complex===state.cx;
+  const ordered=[...cl].sort((a,b)=>inCx(a)-inCx(b)||(a.key===sel)-(b.key===sel));
+  ordered.forEach(c=>{
+    const sites={};
+    c.t.forEach(i=>{const t=D.tips[i];if(t[3]==null||t[7])return;const k=t[3].toFixed(3)+','+t[4].toFixed(3);(sites[k]??=[]).push(t)});
+    if(state.ext&&D.ext)D.ext.forEach(e=>{if(!c.t.includes(e[4]))return;const t=extTip(e),k=t[3].toFixed(3)+','+t[4].toFixed(3);(sites[k]??=[]).push(t)});
+    Object.values(sites).forEach(s=>{
+      const dim=(sel&&c.key!==sel)||!inCx(c),mix=s.some(t=>t[6]);
+      const m=L.circleMarker([s[0][3],s[0][4]],{renderer:pren,pane:'ptp',bubblingMouseEvents:false,radius:4+2.2*Math.sqrt(s.length),color:mix?'#000':(dim?'transparent':'#fff'),weight:mix?2.5:1,fillColor:c.col,fillOpacity:dim?.12:.92,dashArray:mix?'3 2':null}).addTo(pts);
+      const sk=c.key+'|'+s[0][3].toFixed(3)+','+s[0][4].toFixed(3);SITES[sk]={c,s};
+      if(state.site===sk)L.circleMarker([s[0][3],s[0][4]],{renderer:pren,pane:'ptp',radius:9+2.2*Math.sqrt(s.length),color:css('--acc'),weight:3,fill:false,interactive:false}).addTo(pts);
+      m.bindTooltip(()=>esc(siteName(s))+' · '+s.length+' sample'+(s.length>1?'s':''),{direction:'top',offset:[0,-6]});
+      m.on('click',e=>{L.DomEvent.stopPropagation(e);state.site=sk;state.sel=c.key;render();});
+    });
+  });
+}
+function extTip(e){const code=e[0].startsWith('Z')?e[0].slice(0,3):e[0].replace(/_\d+$/,''),src=e[7]||'';
+  return [e[0],'',`Site ${code} (${src.replace(/ \(.*$/,'')})`,e[2],e[3],'',0,'',{'Data source':src+'; public NCBI SRA data, not in the DArT tree','Species as published':e[1],'Placement':'nearest DArT sample(s) by allele mismatch','Nearest DArT sample':`${D.tips[e[4]][0]} (mismatch ${e[5].toFixed(3)} over ${e[6].toLocaleString()} SNPs)`}]}
+function siteName(s){const c={};s.forEach(t=>{if(t[2])c[t[2]]=(c[t[2]]||0)+1});const b=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];return b?b[0]:'Unnamed site'}
+const SITEF=['Coordinate check','USGS stream (NHD)','Watershed (HUC12)','Basin (HUC8)'];
+const FIELDS=['Data source','Species as published','Placement','Nearest DArT sample','Ancestry','Field number','Collected','Collectors','State / county','Drainage','Stream','Population label','Method','Label on tube','DArT order','Plate / well','Notes','Source','Site from','Coordinates from'];
+function card(){
+  const el=$('card'),S=SITES[state.site];
+  if(!S){el.hidden=true;el.innerHTML='';return}
+  const {c,s}=S,t0=s[0],rnd=/rounded/.test(t0[5]||''),lat=t0[3].toFixed(rnd?2:5),lon=t0[4].toFixed(rnd?2:5);
+  const k=t0[3].toFixed(3)+','+t0[4].toFixed(3);
+  const also=Object.values(SITES).filter(o=>o.c.key!==c.key&&o.s[0][3].toFixed(3)+','+o.s[0][4].toFixed(3)===k);
+  const dates=[...new Set(s.map(t=>t[8]?.Collected).filter(Boolean))].sort();
+  el.style.setProperty('--cc',c.col);
+  el.innerHTML=`<button class="x2" id="cardx" aria-label="Close">×</button>
+  <h3>${esc(siteName(s))}</h3>
+  <div class="note">${lat}, ${lon}${rnd?' (rounded to ~1 km: sensitive site)':''}${dates.length?' · collected '+dates.map(esc).join(', '):''}</div>
+  ${(()=>{const m=s[0][8]||{};const r=SITEF.filter(f=>m[f]).map(f=>`<dt${f==='Coordinate check'?' class="flag"':''}>${esc(f)}</dt><dd${f==='Coordinate check'?' class="flag"':''}>${esc(m[f])}</dd>`).join('');return r?`<dl>${r}</dl>`:''})()}
+  <p style="margin:8px 0 0"><span class="sw" style="display:inline-block;vertical-align:-2px;background:${c.col}"></span> ${nameHTML(c)}<br><span class="note">${c.complex?'<i>'+esc(c.complex)+'</i> · ':''}clade support ${c.n>1?(c.ufb??'–')+' UFBoot / '+(c.alrt??'–')+' SH-aLRT':'single sample'}${isSup(c)?'':' · <span class="weak">weak</span>'}</span></p>
+  ${also.length?`<div class="also">Also at this site: ${also.map(o=>`<span class="sw" style="display:inline-block;vertical-align:-2px;background:${o.c.col}"></span> ${nameHTML(o.c)} (${o.s.length})`).join('; ')}</div>`:''}
+  <div class="row"><button id="cardclade">Show whole clade</button><button id="cardcopy">Copy coordinates</button></div>
+  <div class="note">${s.length} sample${s.length>1?'s':''} at this site</div>
+  ${s.map(t=>{const m=t[8]||{};const rows=FIELDS.filter(f=>m[f]).map(f=>`<dt>${esc(f)}</dt><dd>${esc(m[f])}</dd>`).join('');
+    return `<div class="smp"><b>${esc(t[0])}</b>${t[6]?' <span class="flag">likely mix-up: label or locality does not match the genotype</span>':''}${rows?`<dl>${rows}</dl>`:'<div class="note">No further metadata on file.</div>'}</div>`}).join('')}`;
+  el.hidden=false;
+  $('cardx').onclick=()=>{state.site=null;render()};
+  $('cardclade').onclick=()=>{const ll=c.t.map(i=>D.tips[i]).filter(t=>t[3]!=null&&!t[7]).map(t=>[t[3],t[4]]);if(ll.length)map.fitBounds(ll,{padding:[40,40],maxZoom:9})};
+  $('cardcopy').onclick=async e=>{try{await navigator.clipboard.writeText(lat+', '+lon);e.target.textContent='Copied'}catch{e.target.textContent=lat+', '+lon}};
+}
+map.on('click',()=>{if(state.site){state.site=null;render()}});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&state.site){state.site=null;render()}});
+function detail(c){
+  const el=$('detail');if(!c){el.className='';el.innerHTML='';return}
+  const all=c.t.map(i=>D.tips[i]),tips=all.filter(t=>!t[7]),dups=all.filter(t=>t[7]),m=tips.filter(t=>t[3]!=null),mx=tips.filter(t=>t[6]);
+  const comp=Object.entries(c.comp),max=Math.max(...comp.map(e=>e[1]),1);
+  const locs={};m.forEach(t=>{const k=t[2]||'unnamed site';locs[k]=(locs[k]||0)+1});
+  el.className='on';
+  el.innerHTML=`<h3><span class="sw" style="background:${c.col}"></span><span>${nameHTML(c)}</span><button class="x" id="close">Close</button></h3>
+  <div class="kv"><span>Samples</span><b>${c.n}</b><span>Mapped</span><b>${m.length}</b><span>UFBoot / SH-aLRT</span><b class="${isSup(c)?'':'weak'}">${c.n>1?(c.ufb??'–')+' / '+(c.alrt??'–'):'single sample'}</b><span>Crown / stem depth</span><b>${c.crown.toFixed(4)} / ${c.stem.toFixed(4)}</b>${c.complex?`<span>Complex</span><b><i>${esc(c.complex)}</i> (${esc(cxSup(c.complex))})</b>`:''}</div>
+  ${c.type?`<p class="note">Name anchored by type-locality samples: ${esc(c.type)}.</p>`:''}${c.name==='cf. kumlieni'?'<p class="note">Working name. One Iowa fish (Spring Branch, 9845) and Lake Champlain, VT fish (12064–12068, genetically identical). Not <i>Potamocottus</i>: in this tree it is sister to <i>Potamocottus</i> plus the western clade (<i>beldingii</i>, <i>confusus</i>, <i>rhotheus</i>…), 96.7/100. New genus; name pending.</p>':''}<h4>Labels in this clade</h4>${comp.map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${(100*v/max).toFixed(1)}%"></i><span>${v}</span></div>`).join('')}
+  ${mx.length?`<h4>Known mix-ups inside</h4><ul>${mx.map(t=>`<li>${esc(t[0])}</li>`).join('')}</ul>`:''}
+  <h4>Sites (${Object.keys(locs).length})</h4><ul>${Object.entries(locs).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<li>${esc(k)} (${v})</li>`).join('')||'<li>No coordinates yet</li>'}</ul>
+  <h4>Samples</h4><p class="note">${tips.map(t=>esc(t[0])).join(', ')}</p>${dups.length?`<h4>Duplicates: same fish sampled twice (not counted)</h4><p class="note">${dups.map(t=>esc(t[0])+' = '+esc(t[7])).join(', ')}</p>`:''}`;
+  $('close').onclick=()=>select(null);
+}
+// ---------- interactive tree ----------
+let TR=null,treeAll=false,treeFromTree=false;const treeOpen=new Set();
+const hov=L.layerGroup().addTo(map);
+function prepTree(){
+  const T=D.tree,N=T.p.length,kids=Array.from({length:N},()=>[]),x=new Float64Array(N),cnt=new Int32Array(N),dep=new Int32Array(N);
+  for(let i=1;i<N;i++){kids[T.p[i]].push(i);x[i]=x[T.p[i]]+T.l[i];dep[i]=dep[T.p[i]]+1}
+  for(let i=N-1;i>=0;i--){if(T.tip[i]>=0)cnt[i]++;if(i)cnt[T.p[i]]+=cnt[i]}
+  kids.forEach(k=>k.sort((a,b)=>cnt[a]-cnt[b]));
+  const tipNode=new Int32Array(D.tips.length).fill(-1);T.tip.forEach((t,i)=>{if(t>=0)tipNode[t]=i});
+  const extBy=new Map();(D.ext||[]).forEach((e,j)=>{if(!extBy.has(e[4]))extBy.set(e[4],[]);extBy.get(e[4]).push(j)});
+  TR={N,T,kids,x,dep,tipNode,extBy};
+}
+function lca(ns){let a=ns[0];for(let j=1;j<ns.length;j++){let u=a,v=ns[j];while(TR.dep[u]>TR.dep[v])u=TR.T.p[u];while(TR.dep[v]>TR.dep[u])v=TR.T.p[v];while(u!==v){u=TR.T.p[u];v=TR.T.p[v]}a=u}return a}
+function supOf(u){const m=/^([\d.]+)\/([\d.]+)$/.exec(TR.T.s[u]||'');return m?{a:+m[1],b:+m[2]}:null}
+function drawTree(shown){
+  const host=$('tree');if(!TR||!host)return;
+  if(!shown.length){host.innerHTML='<p class="note" style="padding:12px">No clades in the current view.</p>';return}
+  const T=TR.T,inc=new Uint8Array(TR.N),root2c=new Map(),tip2c=new Map();
+  for(const c of shown){const ns=c.t.map(i=>TR.tipNode[i]);c._r=ns.length>1?lca(ns):ns[0];c._mx=Math.max(...ns.map(n=>TR.x[n]));root2c.set(c._r,c);c.t.forEach(i=>tip2c.set(i,c));
+    for(const n of ns)for(let u=n;u!==-1&&!inc[u];u=T.p[u])inc[u]=1}
+  const ROW=15,W=Math.max(640,$("treebox").clientWidth-4),LW=Math.min(430,W*0.42),PAD=10;
+  let start=0;for(;;){if(root2c.has(start)||T.tip[start]>=0)break;const k=TR.kids[start].filter(v=>inc[v]);if(k.length!==1)break;start=k[0]}
+  let maxx=0;for(const c of shown)maxx=Math.max(maxx,c._mx);
+  const x0=TR.x[start],sx=(W-LW-PAD*2)/Math.max(1e-9,maxx-x0),X=v=>PAD+(v-x0)*sx;
+  const out=[],bands=[];let y=6;
+  const line=(x1,y1,x2,y2,col,w=1.2)=>out.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-width="${w}"/>`);
+  const nm=c=>esc((c.genus?c.genus+' ':'')+c.name.replace(/ \(label only\)$/,''));
+  const supTxt=c=>c.n>1?` · ${c.ufb??'–'}/${c.alrt??'–'}`:'';
+  function lay(u,px,col){
+    for(;;){if(root2c.has(u)||T.tip[u]>=0)break;const k=TR.kids[u].filter(v=>inc[v]);if(k.length!==1)break;u=k[0]}
+    const c=root2c.get(u);if(c)col=c.col;
+    const xu=X(TR.x[u]);
+    if(c&&c.t.length>1&&!(treeAll||treeOpen.has(c.key))){
+      const h=Math.round(18+5*Math.log2(c.t.length)),yc=y+h/2,xe=X(c._mx),sel=state.sel===c.key,nx=state.ext?c.t.reduce((a,i)=>a+(TR.extBy.get(i)?.length||0),0):0;
+      line(X(px),yc,xu,yc,col);
+      if(sel)bands.push(`<rect x="0" y="${y}" width="${W}" height="${h}" fill="var(--acc)" opacity=".12"/>`);
+      out.push(`<g class="ck" data-k="${esc(c.key)}" tabindex="0" role="button" aria-pressed="${sel}" aria-label="${nm(c)}, ${c.n} samples"><rect class="hit" x="${xu}" y="${y+1}" width="${W-xu-4}" height="${h-2}" fill="transparent" rx="4"/>`+
+        `<path d="M${xu.toFixed(1)},${yc.toFixed(1)}L${Math.max(xe,xu+6).toFixed(1)},${(y+3).toFixed(1)}L${Math.max(xe,xu+6).toFixed(1)},${(y+h-3).toFixed(1)}Z" fill="${col}" fill-opacity=".8" stroke="${col}"/>`+
+        `<text class="cn" x="${Math.max(xe,xu+6)+18}" y="${yc+4.5}" font-size="13" font-weight="${sel?700:600}"><tspan font-style="italic">${nm(c)}</tspan><tspan fill="var(--soft)" font-weight="400"> (${c.n}${supTxt(c)}${nx?' · +'+nx+' public':''})${c.complex?' · '+esc(c.complex.replace('Potamocottus: ','').replace('Potamocottus ','')):''}</tspan></text></g>`+
+        `<text class="tg" data-open="${esc(c.key)}" x="${Math.max(xe,xu+6)+4}" y="${yc+4.5}" role="button" aria-label="Open ${nm(c)}">▸<title>Show the samples</title></text>`);
+      y+=h;return yc;
+    }
+    if(T.tip[u]>=0){
+      const ti=T.tip[u],tc=tip2c.get(ti),yc=y+ROW/2,t=D.tips[ti],sel=tc&&state.sel===tc.key;
+      line(X(px),yc,xu,yc,col);
+      if(c&&c.t.length===1){ // singleton clade: label it as a clade too
+        if(sel)bands.push(`<rect x="0" y="${y}" width="${W}" height="${ROW+4}" fill="var(--acc)" opacity=".12"/>`);
+        out.push(`<g class="ck" data-k="${esc(c.key)}" tabindex="0" role="button" aria-pressed="${sel}"><rect class="hit" x="${xu}" y="${y}" width="${W-xu-4}" height="${ROW+4}" fill="transparent"/><circle cx="${xu}" cy="${yc+2}" r="3.5" fill="${col}"/><text class="cn" x="${xu+8}" y="${yc+6}" font-size="13" font-weight="${sel?700:600}"><tspan font-style="italic">${nm(c)}</tspan><tspan fill="var(--soft)" font-weight="400"> · ${esc(D.tree.lab[ti])}</tspan></text></g>`);
+        y+=ROW+4;return yc+2;
+      }
+      out.push(`<g class="tp" data-tip="${ti}"><rect x="${xu}" y="${y}" width="${W-xu-4}" height="${ROW}" fill="transparent"/><text x="${xu+4}" y="${yc+4}" font-size="11.5" fill="${col}">${esc(D.tree.lab[ti])}${t[7]?' (duplicate)':''}</text></g>`);
+      y+=ROW;
+      if(state.ext&&TR.extBy.has(ti))for(const j of TR.extBy.get(ti)){const e=D.ext[j],ye=y+ROW/2;
+        out.push(`<path d="M${(xu-8).toFixed(1)},${yc.toFixed(1)}V${ye.toFixed(1)}H${(xu+2).toFixed(1)}" fill="none" stroke="${col}" stroke-width="1.2" stroke-dasharray="3 2"/>`+
+          `<g class="tp" data-ext="${j}"><rect x="${xu}" y="${y}" width="${W-xu-4}" height="${ROW}" fill="transparent"/><text x="${xu+5}" y="${ye+4}" font-size="11.5" fill="var(--soft)">${esc(e[0])} · <tspan font-style="italic">${esc(e[1])}</tspan> as published · public RAD, placed</text></g>`);
+        y+=ROW}
+      return yc;
+    }
+    const y0=y;
+    if(c&&(treeAll||treeOpen.has(c.key))){y+=20}
+    const ys=TR.kids[u].filter(v=>inc[v]).map(v=>lay(v,TR.x[u],col));
+    const a=Math.min(...ys),b=Math.max(...ys),ym=(a+b)/2;
+    line(xu,a,xu,b,col);line(X(px),ym,xu,ym,col);
+    const sp=supOf(u);if(sp&&(sp.b<95||sp.a<80)&&(treeAll||c||!root2c.size||true))out.push(`<circle cx="${xu}" cy="${ym}" r="3" fill="var(--panel)" stroke="var(--soft)"><title>${sp.b} UFBoot / ${sp.a} SH-aLRT</title></circle>`);
+    if(c){const sel=state.sel===c.key;
+      if(sel)bands.push(`<rect x="0" y="${y0}" width="${W}" height="${y-y0}" fill="var(--acc)" opacity=".08"/>`);
+      out.push(`<g class="ck" data-k="${esc(c.key)}" tabindex="0" role="button" aria-pressed="${sel}"><rect class="hit" x="${xu}" y="${y0+1}" width="${W-xu-4}" height="18" fill="transparent"/><text class="cn" x="${xu+18}" y="${y0+14}" font-size="13" font-weight="${sel?700:600}" fill="${col}"><tspan font-style="italic">${nm(c)}</tspan><tspan fill="var(--soft)" font-weight="400"> (${c.n}${supTxt(c)})</tspan></text></g>`+
+        (treeAll?'':`<text class="tg" data-close="${esc(c.key)}" x="${xu+4}" y="${y0+14}" role="button" aria-label="Close ${nm(c)}">▾<title>Collapse</title></text>`));
+    }
+    return ym;
+  }
+  lay(start,TR.x[start],'var(--soft)');
+  host.innerHTML=`<svg width="${W}" height="${y+8}" viewBox="0 0 ${W} ${y+8}" role="img" aria-label="Phylogeny of the clades in view">${bands.join('')}${out.join('')}</svg>`;
+  if(state.sel&&!treeFromTree){const g=host.querySelector(`.ck[data-k="${CSS.escape(state.sel)}"]`);if(g){const box=$('treebox'),r=g.getBoundingClientRect(),br=box.getBoundingClientRect();if(r.top<br.top||r.bottom>br.bottom)box.scrollTop+=r.top-br.top-box.clientHeight/3}}
+  treeFromTree=false;
+}
+function extHover(j,ev){
+  hov.clearLayers();const tt=$('tiptip'),e=D.ext[j];
+  L.circleMarker([e[2],e[3]],{renderer:pren,radius:11,color:css('--acc'),weight:3,fill:false,interactive:false,pane:'ptp'}).addTo(hov);
+  tt.innerHTML=`<b>${esc(e[0])}</b> · <i>${esc(e[1])}</i> as published<br><span class="note">${esc(e[7]||'')}. Not in the inferred tree: grafted beside its nearest DArT sample, ${esc(D.tips[e[4]][0])} (mismatch ${e[5].toFixed(3)} over ${e[6].toLocaleString()} SNPs). Ringed on the map; click to zoom there.</span>`;
+  const box=$('treebox').getBoundingClientRect();tt.style.display='block';
+  tt.style.left=Math.min(ev.clientX-box.left+$('treebox').scrollLeft+14,box.width-370)+'px';tt.style.top=(ev.clientY-box.top+$('treebox').scrollTop+14)+'px';
+}
+function tipHover(ti,ev){
+  hov.clearLayers();const tt=$('tiptip');
+  if(ti==null){tt.style.display='none';return}
+  const t=D.tips[ti];
+  if(t[3]!=null&&!t[7])L.circleMarker([t[3],t[4]],{renderer:pren,radius:11,color:css('--acc'),weight:3,fill:false,interactive:false,pane:'ptp'}).addTo(hov);
+  tt.innerHTML=`<b>${esc(D.tree.lab[ti])}</b><br><span class="note">${t[3]==null?'No coordinates on file':t[7]?'Duplicate of another sample; not plotted':'Ringed on the map'} · click to zoom there</span>`;
+  const box=$('treebox').getBoundingClientRect();tt.style.display='block';
+  tt.style.left=Math.min(ev.clientX-box.left+$('treebox').scrollLeft+14,box.width-370)+'px';tt.style.top=(ev.clientY-box.top+$('treebox').scrollTop+14)+'px';
+}
+$('tree').addEventListener('click',e=>{
+  const o=e.target.closest('[data-open]'),cl=e.target.closest('[data-close]'),g=e.target.closest('.ck'),tp=e.target.closest('.tp');
+  if(o){treeOpen.add(o.dataset.open);treeFromTree=true;render();return}
+  if(cl){treeOpen.delete(cl.dataset.close);treeFromTree=true;render();return}
+  if(g){treeFromTree=true;select(g.dataset.k);return}
+  if(tp&&tp.dataset.ext!=null){const e=D.ext[+tp.dataset.ext];map.setView([e[2],e[3]],Math.max(map.getZoom(),9));$('map').scrollIntoView({block:'nearest',behavior:'smooth'});return}
+  if(tp){const ti=+tp.dataset.tip,t=D.tips[ti];if(t[3]!=null&&!t[7]){map.setView([t[3],t[4]],Math.max(map.getZoom(),9));$('map').scrollIntoView({block:'nearest',behavior:'smooth'})}}
+});
+$('tree').addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const g=e.target.closest('.ck');if(g){e.preventDefault();treeFromTree=true;select(g.dataset.k)}});
+$('tree').addEventListener('mousemove',e=>{const tp=e.target.closest('.tp');if(tp&&tp.dataset.ext!=null)extHover(+tp.dataset.ext,e);else tipHover(tp?+tp.dataset.tip:null,e)});
+$('tree').addEventListener('mouseleave',()=>tipHover(null));
+$('treeall').addEventListener('click',e=>{treeAll=!treeAll;e.currentTarget.setAttribute('aria-pressed',treeAll);e.currentTarget.textContent=treeAll?'Collapse clades':'Open all clades';treeFromTree=true;render()});
+$('treeclose').addEventListener('click',()=>{treeOpen.clear();treeAll=false;$('treeall').setAttribute('aria-pressed','false');$('treeall').textContent='Open all clades';treeFromTree=true;render()});
+let _rz;addEventListener('resize',()=>{clearTimeout(_rz);_rz=setTimeout(()=>{if(D){treeFromTree=true;render()}},200)});
+function select(k,fit=true){
+  state.sel=state.sel===k?null:k;state.site=null;render();
+  if(fit&&state.sel){const c=current().find(c=>c.key===state.sel),ll=c.t.map(i=>D.tips[i]).filter(t=>t[3]!=null).map(t=>[t[3],t[4]]);if(ll.length)map.fitBounds(ll,{padding:[40,40],maxZoom:9})}
+}
+function cxShort(k){return k.replace(/^Potamocottus:? /,'')}
+const isOther=k=>/other deep/.test(k);
+function cxSup(k){const x=D.complexes[k];return isOther(k)?x.n+' samples; not one clade':x.n+' samples, '+x.ufb+' UFBoot / '+x.alrt+' SH-aLRT'}
+function fitCx(){if(!state.cx)return;const ll=D.tips.filter((t,i)=>t[3]!=null&&!t[7]&&current().some(c=>c.complex===state.cx&&c.t.includes(i))).map(t=>[t[3],t[4]]);if(ll.length)map.fitBounds(ll,{padding:[30,30],maxZoom:8})}
+function buildChips(){
+  if(D)$('cxs').innerHTML=['',...Object.keys(D.complexes)].map(k=>`<button data-cx="${esc(k)}" aria-pressed="${(state.cx||'')===k}" title="${k?esc(k)+': '+esc(cxSup(k)):'Show all clades'}">${!k?'None':isOther(k)?'Other deep lineages':'<i>'+esc(cxShort(k).replace(/ complex$/,''))+'</i> complex'}</button>`).join('');
+  $('groups').innerHTML=GROUPS.map(g=>`<button data-g="${esc(g)}" aria-pressed="${state.groups.includes(g)}">${/^[PU]/.test(g)?'<i>'+esc(g)+'</i>':g==='gen. nov.'?'gen. nov. (<i>kumlieni</i>)':esc(g)}</button>`).join('');
+}
+$('groups').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const g=b.dataset.g;state.groups=state.groups.includes(g)?state.groups.filter(x=>x!==g):[...state.groups,g];state.sel=null;state.site=null;buildChips();render()});
+$('cxs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.cx=b.dataset.cx||null;state.sel=null;state.site=null;if(state.cx&&!state.groups.includes('Potamocottus'))state.groups.push('Potamocottus');buildChips();render();fitCx()});
+$('h').addEventListener('input',e=>{state.h=+e.target.value;state.sel=null;state.site=null;render()});
+$('suponly').addEventListener('change',e=>{state.sup=e.target.checked;render()});
+$('rivers').addEventListener('change',drawRivers);
+$('extl').addEventListener('change',e=>{state.ext=e.target.checked;render()});
+$('search').addEventListener('input',e=>{state.q=e.target.value;render()});
+$('list').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b)select(b.dataset.k)});
+addEventListener('claude:export',e=>{if(!D)return;e.detail.setRows('#list',current().map(c=>({Clade:label(c),States:c.where.join(', '),Group:c.group,Samples:c.n,'UFBoot/SH-aLRT':c.n>1?`${c.ufb}/${c.alrt}`:'single','Mapped':c.t.filter(i=>D.tips[i][3]!=null&&!D.tips[i][7]).length,Labels:Object.entries(c.comp).map(([k,v])=>k+' '+v).join('; ')})))});
+
+function gaps(){
+  const U=D.tips.filter(t=>!t[7]),total=U.length,mapped=U.filter(t=>t[3]!=null).length;
+  const un={};U.forEach(t=>{if(t[3]==null)un[t[1]]=(un[t[1]]||0)+1});
+  const top=Object.entries(un).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  $('gaps').innerHTML=`<li><b>${mapped.toLocaleString()} of ${total.toLocaleString()}</b> samples have coordinates.</li>`+top.map(([k,v])=>`<li>${esc(k)}: ${v} without coordinates</li>`).join('')+'<li>Most Baikal samples lack coordinates, so Baikal clades appear in the list with few or no points.</li>';
+}
+async function start(saved){
+  if(saved&&saved.groups){state={...state,...saved};state.groups=[...new Set(state.groups.map(g=>OLD[g]||g).filter(g=>GROUPS.includes(g)))];if(!state.groups.includes('gen. nov.')&&saved.groups.includes('Potamocottus'))state.groups.push('gen. nov.');if(!state.groups.length)state.groups=['Potamocottus','Uranidea','gen. nov.'];state.sel=null;if(!saved.v2){state.h=5;state.site=null}}
+  $('h').value=state.h;$('suponly').checked=state.sup;$('extl').checked=state.ext!==false;$('search').value=state.q;buildChips();
+  try{
+    const [d,w,s]=await Promise.all([getJSON('data.json','Loading clades'),getJSON('countries-50m.json','Loading map'),getJSON('states-10m.json','Loading map')]);
+    D=d;prepTree();buildChips();drawBase(w,s,null);gaps();render();if(state.cx)fitCx();
+    status('Loading rivers…');
+    const [lk,rn,rw]=await Promise.all([getJSON('lakes.json','Loading lakes'),getJSON('rivers_na.json','Loading rivers'),getJSON('rivers_world.json','Loading rivers')]);
+    drawBase(w,s,lk);RIV=[rn,rw];drawRivers();status('');
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{drawBase(w,s,lk);drawRivers()});
+    new MutationObserver(()=>{drawBase(w,s,lk);drawRivers()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  }catch(err){status('Could not load map data: '+err.message)}
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
