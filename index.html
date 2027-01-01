@@ -264,8 +264,8 @@ function drawPoints(cl){
     });
   });
 }
-function extTip(e){const code=e[0].startsWith('Z')?e[0].slice(0,3):e[0].replace(/_\d+$/,''),src=e[7]||'';
-  return [e[0],'',`Site ${code} (${src.replace(/ \(.*$/,'')})`,e[2],e[3],'',0,'',{'Data source':src+'; public NCBI SRA data, not in the DArT tree','Species as published':e[1],'Placement':'nearest DArT sample(s) by allele mismatch','Nearest DArT sample':`${D.tips[e[4]][0]} (mismatch ${e[5].toFixed(3)} over ${e[6].toLocaleString()} SNPs)`}]}
+function extTip(e){const code=e[0].startsWith('Z')?e[0].slice(0,3):e[0].replace(/_\d+( \[.*)?$/,''),src=e[7]||'';
+  return [e[0],'',`Site ${code} (${src.replace(/ \(.*$/,'')})`,e[2],e[3],'',0,'',{'Data source':src+'; public NCBI SRA data, not in the DArT tree','Species as published':e[1],'Placement':'nearest DArT sample(s) by allele mismatch','Nearest DArT sample':`${D.tips[e[4]][0]} (mismatch ${e[5].toFixed(3)} over ${e[6].toLocaleString()} SNPs)`,...(e[8]?{'Notes':e[8]}:{})}]}
 function siteName(s){const c={};s.forEach(t=>{if(t[2])c[t[2]]=(c[t[2]]||0)+1});const b=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];return b?b[0]:'Unnamed site'}
 const SITEF=['Coordinate check','USGS stream (NHD)','Watershed (HUC12)','Basin (HUC8)'];
 const FIELDS=['Data source','Species as published','Placement','Nearest DArT sample','Ancestry','Field number','Collected','Collectors','State / county','Drainage','Stream','Population label','Method','Label on tube','DArT order','Plate / well','Notes','Source','Site from','Coordinates from'];
