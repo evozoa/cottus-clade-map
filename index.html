@@ -123,7 +123,7 @@ section.band ul{padding-left:18px;margin:6px 0}
   <div class="cxrow"><span class="cxl">Highlight</span><div class="chips" id="cxs" role="group" aria-label="Highlight an eastern U.S. complex"></div></div>
   <label class="tog"><input type="checkbox" id="suponly"> Supported clades only</label>
   <label class="tog"><input type="checkbox" id="rivers" checked> Rivers</label>
-  <label class="tog" title="Public RAD fish from NCBI (Zbinden et al. 2023, PRJNA809538; Illinois Mottled Sculpin study, PRJNA1244429), placed in the clade of their nearest DArT sample; not in the tree"><input type="checkbox" id="extl" checked> Public RAD samples</label>
+  <label class="tog" title="Public RAD and GBS fish from NCBI. Listed by clade with joint-tree support where they were in that tree; the rest are placed by nearest DArT sample"><input type="checkbox" id="extl" checked> Public RAD samples</label>
 </div>
 <main>
   <div class="mapwrap"><div id="map" role="region" aria-label="Map of clade sampling sites"></div><div id="status">Loading data…</div><div id="card" role="dialog" aria-label="Collection details" hidden></div></div>
@@ -135,7 +135,7 @@ section.band ul{padding-left:18px;margin:6px 0}
   </aside>
 </main>
 <section class="treesec" aria-label="Phylogeny">
-  <div class="treehead"><h2>Tree</h2><span class="note">The clades in the current view, cut at the same depth. Click a clade to select it on the map, ▸ to open it, a sample to find it on the map. Branch lengths to scale; ○ marks a node with &lt;95 UFBoot or &lt;80 SH-aLRT. Public RAD fish (grey, dashed) are not in the inferred tree: each is grafted beside its nearest DArT sample.</span>
+  <div class="treehead"><h2>Tree</h2><span class="note">The clades in the current view, cut at the same depth. Click a clade to select it on the map, ▸ to open it, a sample to find it on the map. Branch lengths to scale; ○ marks a node with &lt;95 UFBoot or &lt;80 SH-aLRT. Public RAD fish (grey, dashed) are not in this tree. Those in the joint tree are listed together at the foot of their clade with its support there; the others are grafted beside their nearest DArT sample.</span>
   <button id="treeall" aria-pressed="false">Open all clades</button><button id="treeclose">Close all</button></div>
   <div class="treebox" id="treebox"><div id="tree"></div><div id="tiptip" role="tooltip"></div></div>
 </section>
@@ -157,6 +157,7 @@ section.band ul{padding-left:18px;margin:6px 0}
       <li>Known plate mix-ups (8490, 8529, BYU.353069, BYU.68720, BYU.59089, 8013, 12279) are excluded from names and outlined in black on the map.</li>
       <li>Nippenose Valley cave fish (Eiswert #1, Loose Tooth) carry <i>C. bairdii</i> mtDNA (Espinasa et al. 2021, <i>Subterranean Biology</i> 38), but in this nuclear SNP tree they fall in the cognatus clade, together with Antes Creek.</li>
       <li>E1–E10 are re-sequenced copies of Antes Creek fish LE_E1–E10 (identical genotypes); they stay in the tree but are not counted or plotted.</li>
+      <li>Public fish carry support from a separate joint tree (389 DArT, RAD, ddRAD and GBS fish; 11,810 SNPs). That support is for the clade they join, not for where they sit inside it: fish sequenced by the same lab method cluster together there, even apart from DArT fish of the same stream. Fish marked <b>nearest match only</b> were not in the joint tree and have no support value.</li>
       <li>Branch lengths come from SNP-only sites, so depths are relative and are not divergence times.</li>
     </ul>
   </div>
@@ -216,8 +217,24 @@ function drawRivers(){riv.clearLayers();if(!$('rivers').checked)return;const c=c
 
 function colorFor(i){const h=(i*137.508+20)%360,l=[46,36,58][i%3];return `hsl(${h.toFixed(0)} 72% ${l}%)`}
 const isSup=c=>c.n>1&&(c.ufb??0)>=95&&(c.alrt??0)>=80;
+// Public fish -> clade at the current cut. joint: whole joint-tree group sits in one clade; split: the cut divides that group, so only the nearest match says which part; near: not in the joint tree
+const jg=j=>{const g=D.joint?.of[D.ext[j][0]];return g==null?null:D.joint.groups[g]};
+const jsup=g=>`${g.ufb}/${g.alrt}`;
+const jname=g=>(g.name==='cf. kumlieni'?'gen. nov. ':g.name==='kaganowski'?'Uranidea ':'Potamocottus ')+g.name;
+let EMODE=[];
+function placeExt(cl){
+  const own=new Int32Array(D.tips.length);cl.forEach((c,i)=>{c.ext=[];c.t.forEach(t=>own[t]=i)});
+  EMODE=D.ext.map((e,j)=>{const g=jg(j);let k=own[e[4]],m='near';
+    if(g){const k0=own[g.t[0]];if(g.t.every(t=>own[t]===k0)){k=k0;m='joint'}else m='split'}
+    cl[k].ext.push(j);return m});
+  return cl;
+}
+const extN=c=>state.ext?c.ext.length:0;
+function extNote(c){ // support text when every public fish here comes from one joint-tree group that is this clade
+  const gs=[...new Set(c.ext.filter(j=>EMODE[j]==='joint').map(jg))],n=c.ext.filter(j=>EMODE[j]==='joint').length;
+  return gs.length===1&&gs[0].t.length===c.t.length?(n<c.ext.length?`${n} at `:'')+jsup(gs[0])+' in joint tree':''}
 function current(){
-  const key=String(D.thresholds[state.h]);let cl=D.levels[key].map((c,i)=>({...c,key:key+':'+i}));
+  const key=String(D.thresholds[state.h]);let cl=placeExt(D.levels[key].map((c,i)=>({...c,key:key+':'+i})));
   cl=cl.filter(c=>state.groups.includes(c.group));
   if(state.sup)cl=cl.filter(isSup);
   cl.sort((a,b)=>GROUPS.indexOf(a.group)-GROUPS.indexOf(b.group)||b.n-a.n);
@@ -230,7 +247,7 @@ function render(){
   const cl=current(),q=state.q.toLowerCase();
   $('hval').textContent=D.thresholds[state.h].toFixed(3)+' subs/site';
   if(state.cx&&!D.complexes[state.cx])state.cx=null;
-  const found=q?cl.filter(c=>(label(c)+' '+c.where.join(' ')+' '+Object.keys(c.comp).join(' ')+' '+c.t.map(i=>D.tips[i][0]).join(' ')).toLowerCase().includes(q)):cl;
+  const found=q?cl.filter(c=>(label(c)+' '+c.where.join(' ')+' '+Object.keys(c.comp).join(' ')+' '+c.t.map(i=>D.tips[i][0]).join(' ')+' '+c.ext.map(j=>D.ext[j][0]).join(' ')).toLowerCase().includes(q)):cl;
   const shown=state.cx?found.filter(c=>c.complex===state.cx):found;
   $('sClades').textContent=shown.length;$('sSup').textContent=shown.filter(isSup).length;
   let mapped=0;shown.forEach(c=>c.t.forEach(i=>{if(D.tips[i][3]!=null&&!D.tips[i][7])mapped++}));
@@ -238,7 +255,7 @@ function render(){
   $('list').innerHTML=shown.map(c=>{
     const m=c.t.filter(i=>D.tips[i][3]!=null&&!D.tips[i][7]).length;
     const sup=c.n>1?`${c.ufb??'–'}/${c.alrt??'–'}`:'single sample';
-    return `<li><button data-k="${esc(c.key)}" aria-pressed="${state.sel===c.key}"><span class="sw" style="background:${c.col}"></span><span class="nm">${nameHTML(c)}</span><span class="n">${c.n}</span><span class="sub">${c.complex?'<b class="cx">'+esc(cxShort(c.complex))+'</b> · ':''}${esc(c.group)} · ${sup}${isSup(c)?'':' <span class="weak">weak</span>'} · ${m} mapped</span></button></li>`}).join('')||'<li class="note" style="padding:14px">No clades match.</li>';
+    return `<li><button data-k="${esc(c.key)}" aria-pressed="${state.sel===c.key}"><span class="sw" style="background:${c.col}"></span><span class="nm">${nameHTML(c)}</span><span class="n">${c.n}</span><span class="sub">${c.complex?'<b class="cx">'+esc(cxShort(c.complex))+'</b> · ':''}${esc(c.group)} · ${sup}${isSup(c)?'':' <span class="weak">weak</span>'} · ${m} mapped${extN(c)?` · <span title="${esc(extNote(c)||'Public RAD/GBS fish')}">+${extN(c)} public</span>`:''}</span></button></li>`}).join('')||'<li class="note" style="padding:14px">No clades match.</li>';
   drawPoints(found);
   drawTree(shown);
   detail(shown.find(c=>c.key===state.sel));
@@ -253,7 +270,7 @@ function drawPoints(cl){
   ordered.forEach(c=>{
     const sites={};
     c.t.forEach(i=>{const t=D.tips[i];if(t[3]==null||t[7])return;const k=t[3].toFixed(3)+','+t[4].toFixed(3);(sites[k]??=[]).push(t)});
-    if(state.ext&&D.ext)D.ext.forEach(e=>{if(!c.t.includes(e[4]))return;const t=extTip(e),k=t[3].toFixed(3)+','+t[4].toFixed(3);(sites[k]??=[]).push(t)});
+    if(state.ext)c.ext.forEach(j=>{const t=extTip(D.ext[j],j),k=t[3].toFixed(3)+','+t[4].toFixed(3);(sites[k]??=[]).push(t)});
     Object.values(sites).forEach(s=>{
       const dim=(sel&&c.key!==sel)||!inCx(c),mix=s.some(t=>t[6]);
       const m=L.circleMarker([s[0][3],s[0][4]],{renderer:pren,pane:'ptp',bubblingMouseEvents:false,radius:4+2.2*Math.sqrt(s.length),color:mix?'#000':(dim?'transparent':'#fff'),weight:mix?2.5:1,fillColor:c.col,fillOpacity:dim?.12:.92,dashArray:mix?'3 2':null}).addTo(pts);
@@ -264,11 +281,11 @@ function drawPoints(cl){
     });
   });
 }
-function extTip(e){const code=e[0].startsWith('Z')?e[0].slice(0,3):e[0].replace(/_\d+( \[.*)?$/,''),src=e[7]||'';
-  return [e[0],'',`Site ${code} (${src.replace(/ \(.*$/,'')})`,e[2],e[3],'',0,'',{'Data source':src+'; public NCBI SRA data, not in the DArT tree','Species as published':e[1],'Placement':'nearest DArT sample(s) by allele mismatch','Nearest DArT sample':`${D.tips[e[4]][0]} (mismatch ${e[5].toFixed(3)} over ${e[6].toLocaleString()} SNPs)`,...(e[8]?{'Notes':e[8]}:{})}]}
+function extTip(e,j){const g=jg(j),code=e[0].startsWith('Z')?e[0].slice(0,3):e[0].replace(/_\d+( \[.*)?$/,''),src=e[7]||'';
+  return [e[0],'',`Site ${code} (${src.replace(/ \(.*$/,'')})`,e[2],e[3],'',0,'',{'Data source':src+'; public NCBI SRA data, not in the DArT tree shown here','Species as published':e[1],'Placement':g?`joint tree: joins ${jname(g)}${EMODE[j]==='split'?'; this depth cut divides that clade, and which part is shown by nearest match only':''}`:'nearest match only (not in the joint tree)',...(g?{'Joint-tree support':`${g.ufb} UFBoot / ${g.alrt} SH-aLRT, for ${g.dart} DArT + ${g.pub} public fish`}:{}),'Nearest DArT sample':`${D.tips[e[4]][0]} (mismatch ${e[5].toFixed(3)} over ${e[6].toLocaleString()} SNPs)`,...(e[8]?{'Notes':e[8]}:{})}]}
 function siteName(s){const c={};s.forEach(t=>{if(t[2])c[t[2]]=(c[t[2]]||0)+1});const b=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];return b?b[0]:'Unnamed site'}
 const SITEF=['Coordinate check','USGS stream (NHD)','Watershed (HUC12)','Basin (HUC8)'];
-const FIELDS=['Data source','Species as published','Placement','Nearest DArT sample','Ancestry','Field number','Collected','Collectors','State / county','Drainage','Stream','Population label','Method','Label on tube','DArT order','Plate / well','Notes','Source','Site from','Coordinates from'];
+const FIELDS=['Data source','Species as published','Placement','Joint-tree support','Nearest DArT sample','Ancestry','Field number','Collected','Collectors','State / county','Drainage','Stream','Population label','Method','Label on tube','DArT order','Plate / well','Notes','Source','Site from','Coordinates from'];
 function card(){
   const el=$('card'),S=SITES[state.site];
   if(!S){el.hidden=true;el.innerHTML='';return}
@@ -306,7 +323,17 @@ function detail(c){
   ${mx.length?`<h4>Known mix-ups inside</h4><ul>${mx.map(t=>`<li>${esc(t[0])}</li>`).join('')}</ul>`:''}
   <h4>Sites (${Object.keys(locs).length})</h4><ul>${Object.entries(locs).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<li>${esc(k)} (${v})</li>`).join('')||'<li>No coordinates yet</li>'}</ul>
   <h4>Samples</h4><p class="note">${tips.map(t=>esc(t[0])).join(', ')}</p>${dups.length?`<h4>Duplicates: same fish sampled twice (not counted)</h4><p class="note">${dups.map(t=>esc(t[0])+' = '+esc(t[7])).join(', ')}</p>`:''}`;
+  if(extN(c))el.insertAdjacentHTML('beforeend',extList(c));
   $('close').onclick=()=>select(null);
+}
+function extList(c){
+  const nm=a=>a.map(j=>esc(D.ext[j][0])).join(', '),by=m=>c.ext.filter(j=>EMODE[j]===m),out=[`<h4>Public RAD fish (${c.ext.length})</h4>`];
+  const gs=new Map();by('joint').forEach(j=>{const g=jg(j);if(!gs.has(g))gs.set(g,[]);gs.get(g).push(j)});
+  for(const [g,a] of gs)out.push(`<p class="note"><b>${a.length} in the joint tree: ${g.ufb} UFBoot / ${g.alrt} SH-aLRT</b> for joining ${g.dart} DArT <i>${esc(jname(g))}</i> fish${g.t.length===c.t.length?'':' (one lineage within this clade)'}.<br>${nm(a)}</p>`);
+  const s=by('split'),n=by('near');
+  if(s.length)out.push(`<p class="note"><b>${s.length} join ${[...new Set(s.map(jg))].map(g=>`<i>${esc(jname(g))}</i> as a whole (${jsup(g)})`).join('; ')}</b>, which this depth cut divides. Shown here by nearest match only.<br>${nm(s)}</p>`);
+  if(n.length)out.push(`<p class="note"><b>${n.length} placed by nearest match only</b>, not in the joint tree; no support value.<br>${nm(n)}</p>`);
+  return out.join('');
 }
 // ---------- interactive tree ----------
 let TR=null,treeAll=false,treeFromTree=false;const treeOpen=new Set();
@@ -341,12 +368,12 @@ function drawTree(shown){
     const c=root2c.get(u);if(c)col=c.col;
     const xu=X(TR.x[u]);
     if(c&&c.t.length>1&&!(treeAll||treeOpen.has(c.key))){
-      const h=Math.round(18+5*Math.log2(c.t.length)),yc=y+h/2,xe=X(c._mx),sel=state.sel===c.key,nx=state.ext?c.t.reduce((a,i)=>a+(TR.extBy.get(i)?.length||0),0):0;
+      const h=Math.round(18+5*Math.log2(c.t.length)),yc=y+h/2,xe=X(c._mx),sel=state.sel===c.key,nx=extN(c);
       line(X(px),yc,xu,yc,col);
       if(sel)bands.push(`<rect x="0" y="${y}" width="${W}" height="${h}" fill="var(--acc)" opacity=".12"/>`);
       out.push(`<g class="ck" data-k="${esc(c.key)}" tabindex="0" role="button" aria-pressed="${sel}" aria-label="${nm(c)}, ${c.n} samples"><rect class="hit" x="${xu}" y="${y+1}" width="${W-xu-4}" height="${h-2}" fill="transparent" rx="4"/>`+
         `<path d="M${xu.toFixed(1)},${yc.toFixed(1)}L${Math.max(xe,xu+6).toFixed(1)},${(y+3).toFixed(1)}L${Math.max(xe,xu+6).toFixed(1)},${(y+h-3).toFixed(1)}Z" fill="${col}" fill-opacity=".8" stroke="${col}"/>`+
-        `<text class="cn" x="${Math.max(xe,xu+6)+18}" y="${yc+4.5}" font-size="13" font-weight="${sel?700:600}"><tspan font-style="italic">${nm(c)}</tspan><tspan fill="var(--soft)" font-weight="400"> (${c.n}${supTxt(c)}${nx?' · +'+nx+' public':''})${c.complex?' · '+esc(c.complex.replace('Potamocottus: ','').replace('Potamocottus ','')):''}</tspan></text></g>`+
+        `<text class="cn" x="${Math.max(xe,xu+6)+18}" y="${yc+4.5}" font-size="13" font-weight="${sel?700:600}"><tspan font-style="italic">${nm(c)}</tspan><tspan fill="var(--soft)" font-weight="400"> (${c.n}${supTxt(c)}${nx?' · +'+nx+' public'+(extNote(c)?', '+extNote(c):''):''})${c.complex?' · '+esc(c.complex.replace('Potamocottus: ','').replace('Potamocottus ','')):''}</tspan></text></g>`+
         `<text class="tg" data-open="${esc(c.key)}" x="${Math.max(xe,xu+6)+4}" y="${yc+4.5}" role="button" aria-label="Open ${nm(c)}">▸<title>Show the samples</title></text>`);
       y+=h;return yc;
     }
@@ -360,9 +387,9 @@ function drawTree(shown){
       }
       out.push(`<g class="tp" data-tip="${ti}"><rect x="${xu}" y="${y}" width="${W-xu-4}" height="${ROW}" fill="transparent"/><text x="${xu+4}" y="${yc+4}" font-size="11.5" fill="${col}">${esc(D.tree.lab[ti])}${t[7]?' (duplicate)':''}</text></g>`);
       y+=ROW;
-      if(state.ext&&TR.extBy.has(ti))for(const j of TR.extBy.get(ti)){const e=D.ext[j],ye=y+ROW/2;
+      if(state.ext&&TR.extBy.has(ti))for(const j of TR.extBy.get(ti)){if(EMODE[j]==='joint')continue;const e=D.ext[j],ye=y+ROW/2;
         out.push(`<path d="M${(xu-8).toFixed(1)},${yc.toFixed(1)}V${ye.toFixed(1)}H${(xu+2).toFixed(1)}" fill="none" stroke="${col}" stroke-width="1.2" stroke-dasharray="3 2"/>`+
-          `<g class="tp" data-ext="${j}"><rect x="${xu}" y="${y}" width="${W-xu-4}" height="${ROW}" fill="transparent"/><text x="${xu+5}" y="${ye+4}" font-size="11.5" fill="var(--soft)">${esc(e[0])} · <tspan font-style="italic">${esc(e[1])}</tspan> as published · public RAD, placed</text></g>`);
+          `<g class="tp" data-ext="${j}"><rect x="${xu}" y="${y}" width="${W-xu-4}" height="${ROW}" fill="transparent"/><text x="${xu+5}" y="${ye+4}" font-size="11.5" fill="var(--soft)">${esc(e[0])} · <tspan font-style="italic">${esc(e[1])}</tspan> as published · public RAD, nearest match only</text></g>`);
         y+=ROW}
       return yc;
     }
@@ -371,6 +398,14 @@ function drawTree(shown){
     const ys=TR.kids[u].filter(v=>inc[v]).map(v=>lay(v,TR.x[u],col));
     const a=Math.min(...ys),b=Math.max(...ys),ym=(a+b)/2;
     line(xu,a,xu,b,col);line(X(px),ym,xu,ym,col);
+    if(c&&state.ext){const js=c.ext.filter(j=>EMODE[j]==='joint').sort((p,q)=>D.joint.of[D.ext[p][0]]-D.joint.of[D.ext[q][0]]||D.ext[p][0].localeCompare(D.ext[q][0],undefined,{numeric:true}));
+      if(js.length){let last=null;const top=b;
+        for(const j of js){const g=jg(j),e=D.ext[j];
+          if(g!==last){last=g;const k=js.filter(q=>jg(q)===g).length;y+=4;out.push(`<text x="${xu+14}" y="${y+ROW/2+4}" font-size="11.5" font-weight="600" fill="var(--ink)">${k} public fish · join <tspan font-style="italic">${esc(jname(g))}</tspan> at ${jsup(g)} in the joint tree</text>`);y+=ROW+1}
+          const ye=y+ROW/2;
+          out.push(`<path d="M${xu.toFixed(1)},${ye.toFixed(1)}H${(xu+10).toFixed(1)}" fill="none" stroke="${col}" stroke-width="1.2" stroke-dasharray="3 2"/><g class="tp" data-ext="${j}"><rect x="${xu}" y="${y}" width="${W-xu-4}" height="${ROW}" fill="transparent"/><text x="${xu+14}" y="${ye+4}" font-size="11.5" fill="var(--soft)">${esc(e[0])} · <tspan font-style="italic">${esc(e[1])}</tspan> as published</text></g>`);
+          y+=ROW}
+        out.push(`<path d="M${xu.toFixed(1)},${top.toFixed(1)}V${(y-ROW/2).toFixed(1)}" fill="none" stroke="${col}" stroke-width="1.2" stroke-dasharray="3 2"/>`)}}
     const sp=supOf(u);if(sp&&(sp.b<95||sp.a<80)&&(treeAll||c||!root2c.size||true))out.push(`<circle cx="${xu}" cy="${ym}" r="3" fill="var(--panel)" stroke="var(--soft)"><title>${sp.b} UFBoot / ${sp.a} SH-aLRT</title></circle>`);
     if(c){const sel=state.sel===c.key;
       if(sel)bands.push(`<rect x="0" y="${y0}" width="${W}" height="${y-y0}" fill="var(--acc)" opacity=".08"/>`);
@@ -385,9 +420,9 @@ function drawTree(shown){
   treeFromTree=false;
 }
 function extHover(j,ev){
-  hov.clearLayers();const tt=$('tiptip'),e=D.ext[j];
+  hov.clearLayers();const tt=$('tiptip'),e=D.ext[j],g=jg(j);
   L.circleMarker([e[2],e[3]],{renderer:pren,radius:11,color:css('--acc'),weight:3,fill:false,interactive:false,pane:'ptp'}).addTo(hov);
-  tt.innerHTML=`<b>${esc(e[0])}</b> · <i>${esc(e[1])}</i> as published<br><span class="note">${esc(e[7]||'')}. Not in the inferred tree: grafted beside its nearest DArT sample, ${esc(D.tips[e[4]][0])} (mismatch ${e[5].toFixed(3)} over ${e[6].toLocaleString()} SNPs). Ringed on the map; click to zoom there.</span>`;
+  tt.innerHTML=`<b>${esc(e[0])}</b> · <i>${esc(e[1])}</i> as published<br><span class="note">${esc(e[7]||'')}. ${g?`In the joint tree it joins ${esc(jname(g))}, ${g.ufb} UFBoot / ${g.alrt} SH-aLRT.`:'Nearest match only; not in the joint tree, so no support value.'} Nearest DArT sample: ${esc(D.tips[e[4]][0])} (mismatch ${e[5].toFixed(3)} over ${e[6].toLocaleString()} SNPs). Ringed on the map; click to zoom there.</span>`;
   const box=$('treebox').getBoundingClientRect();tt.style.display='block';
   tt.style.left=Math.min(ev.clientX-box.left+$('treebox').scrollLeft+14,box.width-370)+'px';tt.style.top=(ev.clientY-box.top+$('treebox').scrollTop+14)+'px';
 }
@@ -416,7 +451,7 @@ $('treeclose').addEventListener('click',()=>{treeOpen.clear();treeAll=false;$('t
 let _rz;addEventListener('resize',()=>{clearTimeout(_rz);_rz=setTimeout(()=>{if(D){treeFromTree=true;render()}},200)});
 function select(k,fit=true){
   state.sel=state.sel===k?null:k;state.site=null;render();
-  if(fit&&state.sel){const c=current().find(c=>c.key===state.sel),ll=c.t.map(i=>D.tips[i]).filter(t=>t[3]!=null).map(t=>[t[3],t[4]]);if(ll.length)map.fitBounds(ll,{padding:[40,40],maxZoom:9})}
+  if(fit&&state.sel){const c=current().find(c=>c.key===state.sel),ll=c.t.map(i=>D.tips[i]).filter(t=>t[3]!=null).map(t=>[t[3],t[4]]);if(state.ext)c.ext.forEach(j=>ll.push([D.ext[j][2],D.ext[j][3]]));if(ll.length)map.fitBounds(ll,{padding:[40,40],maxZoom:9})}
 }
 function cxShort(k){return k.replace(/^Potamocottus:? /,'')}
 const isOther=k=>/other deep/.test(k);
@@ -447,7 +482,8 @@ async function start(saved){
   $('h').value=state.h;$('suponly').checked=state.sup;$('extl').checked=state.ext!==false;$('search').value=state.q;buildChips();
   try{
     const [d,w,s]=await Promise.all([getJSON('data.json','Loading clades'),getJSON('countries-50m.json','Loading map'),getJSON('states-10m.json','Loading map')]);
-    D=d;prepTree();buildChips();drawBase(w,s,null);gaps();render();if(state.cx)fitCx();
+    D=d;if(D.joint){D.joint.of={};D.joint.groups.forEach((g,i)=>{g.t=[];for(let k=g.r[0];k<=g.r[1];k++)g.t.push(k);g.fish.forEach(f=>D.joint.of[f]=i)})}
+    prepTree();buildChips();drawBase(w,s,null);gaps();render();if(state.cx)fitCx();
     status('Loading rivers…');
     const [lk,rn,rw]=await Promise.all([getJSON('lakes.json','Loading lakes'),getJSON('rivers_na.json','Loading rivers'),getJSON('rivers_world.json','Loading rivers')]);
     drawBase(w,s,lk);RIV=[rn,rw];drawRivers();status('');
